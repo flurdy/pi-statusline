@@ -76,9 +76,11 @@ test("keeps the last good value on failure and backs off exponentially up to the
 	assert.deepEqual(await attemptsAfter(3000), [4, 5]);
 	assert.deepEqual(await attemptsAfter(3000), [5, 6]);
 
+	assert.match(String(h.cache.error), /offline/);
 	h.advance(3000);
 	await h.succeed("recovered");
 	assert.equal(h.cache.failed, false);
+	assert.equal(h.cache.error, undefined);
 	h.advance(1000);
 	void h.cache.refreshIfDue();
 	assert.equal(h.loads.length, 8);
@@ -90,6 +92,7 @@ test("stops looking up after a permanent failure", async () => {
 	await h.fail("refused");
 	assert.equal(h.cache.stopped, true);
 	assert.equal(h.cache.failed, true);
+	assert.match(String(h.cache.error), /refused/);
 	h.advance(60_000);
 	await h.cache.refreshIfDue();
 	assert.equal(h.loads.length, 1);

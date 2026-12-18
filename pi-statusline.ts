@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 import { BeadsCountsCache, fetchBeadsCounts, findBeadsRoot, formatBeadsCounts } from "./beads-status.ts";
 import { CLAUDE_QUOTA_STATUS_KEY, claudeQuotaTone, claudeQuotaView, type ClaudeQuotaView } from "./claude-quota.ts";
 import { claudeAccountUsage, ClaudeQuotaLookupError, claudeUsageIdentity, fetchClaudeUsageSnapshot, parseClaudeAccountUsage } from "./claude-usage.ts";
-import { codexQuotaIdentity, fetchCodexQuotaSnapshot, parseCodexQuotaSnapshot } from "./codex-quota.ts";
+import { CodexCliMissingError, codexQuotaIdentity, fetchCodexQuotaSnapshot, parseCodexQuotaSnapshot } from "./codex-quota.ts";
 import { fetchGitDivergence, findGitWorkspaceRoot, formatGitDivergence, GitDivergenceCache } from "./git-divergence.ts";
 import { activeModelLabel, modelLabel } from "./model-label.ts";
 import { OpenRouterCostAdvisory, openRouterAdvisoryConfig, sharedOpenRouterAdvisoryState } from "./openrouter-advisory.ts";
@@ -332,9 +332,11 @@ export default function piStatusline(pi: ExtensionAPI): void {
 						load: (signal) => fetchCodexQuotaSnapshot({ command: codexCommand, timeoutMs: codexTimeoutMs, signal }),
 						parse: parseCodexQuotaSnapshot,
 						error: (message) => new Error(message),
+						shareFailure: (error) => !(error instanceof CodexCliMissingError),
 					}),
 					refreshMs: codexRefreshMs,
 					maxBackoffMs: Math.max(codexRefreshMs, MAX_QUOTA_BACKOFF_MS),
+					isPermanentFailure: (error) => error instanceof CodexCliMissingError,
 					onChange: () => tui.requestRender(),
 				});
 			const claudeRefreshMs = envMilliseconds("PI_STATUSLINE_CLAUDE_QUOTA_TTL", CLAUDE_QUOTA_REFRESH_MS, 60_000);
@@ -449,8 +451,13 @@ export default function piStatusline(pi: ExtensionAPI): void {
 				const account = accountQuotaCells({
 					nowMs,
 					...fit,
-					codex: codexCache && { value: codexCache.value, failed: codexCache.failed, staleAfterMs: codexStaleMs },
-					claude: claudeCache && { value: claudeCache.value, failed: claudeCache.failed, staleAfterMs: claudeStaleMs },
+					// A provider whose CLI is not installed has no cell rather than a permanent unknown.
+					codex: codexCache && !(codexCache.error instanceof CodexCliMissingError)
+						? { value: codexCache.value, failed: codexCache.failed, staleAfterMs: codexStaleMs }
+						: undefined,
+					claude: claudeCache && !(claudeCache.error instanceof ClaudeQuotaLookupError && claudeCache.error.kind === "claude-cli-missing")
+						? { value: claudeCache.value, failed: claudeCache.failed, staleAfterMs: claudeStaleMs }
+						: undefined,
 					alwaysShowClaude: claudeQuotaMode === "1",
 				}, (tone, text) => theme.fg(tone, text));
 				const claudeSnapshot = claudeCache?.value;

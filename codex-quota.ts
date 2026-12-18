@@ -143,6 +143,9 @@ function errorMessage(value: unknown): string {
 	return typeof object?.message === "string" ? object.message : "unknown Codex app-server error";
 }
 
+/** The Codex executable was not found; retrying cannot help until PATH changes. */
+export class CodexCliMissingError extends Error {}
+
 /** Query Codex's authenticated app-server API without reading credential files. */
 export function fetchCodexQuotaSnapshot(options: FetchCodexQuotaOptions = {}): Promise<CodexQuotaSnapshot> {
 	const command = options.command ?? "codex";
@@ -247,8 +250,10 @@ export function fetchCodexQuotaSnapshot(options: FetchCodexQuotaOptions = {}): P
 		child.stderr.on("data", (chunk: Buffer) => {
 			if (stderr.length < 4096) stderr += chunk.toString("utf8").slice(0, 4096 - stderr.length);
 		});
-		child.on("error", (error) => {
-			if (!terminating) fail(`Unable to start Codex app-server: ${error.message}`);
+		child.on("error", (error: NodeJS.ErrnoException) => {
+			if (terminating) return;
+			const message = `Unable to start Codex app-server: ${error.message}`;
+			terminate(error.code === "ENOENT" ? new CodexCliMissingError(message) : new Error(message));
 		});
 		child.on("close", (code) => {
 			if (terminating) {

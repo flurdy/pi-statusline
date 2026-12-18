@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+	CodexCliMissingError,
 	fetchCodexQuotaSnapshot,
 	formatCodexCredits,
 	selectCodexWeeklyQuota,
@@ -325,6 +326,15 @@ process.on("SIGTERM", () => {});
 			assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 		},
 	);
+});
+
+test("reports a missing executable as a distinct error with the established message", async () => {
+	const query = fetchCodexQuotaSnapshot({ command: join(tmpdir(), "missing-codex-for-statusline-test"), timeoutMs: 2000 });
+	await assert.rejects(query, (error: unknown) => {
+		assert.ok(error instanceof CodexCliMissingError);
+		assert.match(error.message, /^Unable to start Codex app-server: .*ENOENT/);
+		return true;
+	});
 });
 
 test("shortens GPT variants and only prefixes OpenRouter", () => {

@@ -17,6 +17,7 @@ export interface SnapshotCacheOptions<T> {
 export class SnapshotCache<T> {
 	private current: T | undefined;
 	private lastFailed = false;
+	private lastError: unknown;
 	private permanentlyFailed = false;
 	private failures = 0;
 	private nextAttemptMs = 0;
@@ -36,6 +37,11 @@ export class SnapshotCache<T> {
 	/** The most recent lookup failed; any value is from an earlier success. */
 	get failed(): boolean {
 		return this.lastFailed;
+	}
+
+	/** The most recent lookup's error, cleared by the next success. */
+	get error(): unknown {
+		return this.lastError;
 	}
 
 	get stopped(): boolean {
@@ -69,11 +75,13 @@ export class SnapshotCache<T> {
 			if (this.disposed) return;
 			this.current = value;
 			this.lastFailed = false;
+			this.lastError = undefined;
 			this.failures = 0;
 			this.nextAttemptMs = this.now() + this.options.refreshMs;
 		} catch (error) {
 			if (this.disposed) return;
 			this.lastFailed = true;
+			this.lastError = error;
 			this.failures++;
 			this.permanentlyFailed = this.options.isPermanentFailure?.(error) ?? false;
 			const backoff = this.options.refreshMs * 2 ** (this.failures - 1);

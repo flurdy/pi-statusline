@@ -113,6 +113,8 @@ type FooterControls = { selectModel(provider: string): void; setProvider(provide
 type FooterOptions = {
 	provider?: string; modelId?: string; codexBin?: string; quotaEnabled?: boolean; claudeQuotaMode?: "auto" | "0" | "1";
 	cwd?: string; divergenceEnabled?: boolean; branch?: string | null;
+	/** Leave every optional source at its default instead of disabling it. */
+	optionalSources?: boolean;
 	/** Shared account-quota cache directory; each footer gets a private temporary one by default. */
 	quotaCacheDir?: string;
 };
@@ -152,7 +154,10 @@ async function withFooter(
 		"PI_STATUSLINE_QUOTA_CACHE_DIR",
 	] as const;
 	const previous = new Map(environment.map((name) => [name, process.env[name]]));
-	for (const name of environment.slice(0, 7)) process.env[name] = "0";
+	for (const name of environment.slice(0, 7)) {
+		if (options.optionalSources) delete process.env[name];
+		else process.env[name] = "0";
+	}
 	const quotaCacheDir = options.quotaCacheDir ?? await mkdtemp(join(tmpdir(), "pi-footer-quota-cache-"));
 	process.env.PI_STATUSLINE_QUOTA_CACHE_DIR = quotaCacheDir;
 	process.env.PI_STATUSLINE_GUARD_EMOJI = "1";
@@ -243,6 +248,38 @@ test("renders cached per-repository divergence in both layouts without a root br
 	} finally {
 		if (previousPath === undefined) delete process.env.PATH;
 		else process.env.PATH = previousPath;
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("degrades to core cells when every optional tool is missing", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "pi-statusline-bare-"));
+	const saved = { PATH: process.env.PATH, SECRET_API_KEY_PROJECT: process.env.SECRET_API_KEY_PROJECT };
+	try {
+		for (const name of ["bin", "project/.git", "project/.beads"]) await mkdir(join(directory, name), { recursive: true });
+		process.env.PATH = join(directory, "bin");
+		process.env.SECRET_API_KEY_PROJECT = "statusline-test";
+		await withFooter(async (footer) => {
+			// The kubectl context is cached module-wide and would leak into the glyph test.
+			process.env.PI_STATUSLINE_K8S_CONTEXT = "0";
+			await sleep(200);
+			for (const layout of ["compact", "table"]) {
+				process.env.PI_STATUSLINE = layout;
+				for (const width of [1, 30, 80, 180]) {
+					const lines = footer.render(width);
+					assert.ok(lines.length > 0 && lines.every((line) => visibleWidth(line) <= width), `${layout} at ${width}`);
+					if (width < 180) continue;
+					const plain = plainLines(lines);
+					assert.match(plain, /feature\/statusline-layout-test/);
+					assert.doesNotMatch(plain, /ENOENT|Error|undefined|NaN|GPT|Claude|OR \$|#\d|\u{F10FE}|[🔒💤🔍]/u);
+				}
+			}
+		}, { cwd: join(directory, "project"), optionalSources: true });
+	} finally {
+		for (const [name, value] of Object.entries(saved)) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
 		await rm(directory, { recursive: true, force: true });
 	}
 });
