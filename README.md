@@ -4,29 +4,61 @@ Pi extension that replaces Pi's default footer with a Bobthefish/Claude-Code-ins
 
 It renders a compact single-line footer by default, and switches to a taller table-style footer when the terminal is large enough. The optional widget above the editor shows the active run and latest submitted prompt.
 
+## Requirements
+
+- Pi, which supplies `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` at runtime. Their peer ranges intentionally accept the host versions instead of bundling another Pi core; development pins Pi 1.10.0, the version this release was verified against.
+- Node.js 22.19 or newer for development.
+- A terminal font with Nerd Font glyphs for the host, Kubernetes and Git icons.
+
+Everything else is optional; see [optional tools](#optional-tools).
+
 ## Install
 
-From the ai-tools root:
+Pin an immutable commit or tag:
 
 ```bash
-make apply
+pi install git:github.com/flurdy/pi-statusline@<commit-or-tag>
 ```
 
-Install [the standalone session-mode package](https://github.com/flurdy/pi-session-mode) separately for guard indicators and `/leases`. Statusline reads its published `session-mode` and `session-mode-leases` statuses through Pi; it does not import that package or inspect locks. Without those statuses, the guard cell is hidden.
+For a reviewed local checkout, `make apply` links it as `~/.pi/agent/extensions/flurdy-statusline` (override with `PI_AGENT_DIR` or `PI_EXTENSIONS_DIR`) and `make verify-apply` checks that link. For attended bulk installs, the workspace supplies its reviewed link planner via `WORKSPACE_LINK_PLANNER`; only that mode uses `make apply-plan` and `make apply EXPECT_PLAN_SHA256=<digest>`.
 
-Restart Pi after first installation; use `/reload` for later changes. `make verify-apply` checks resource links, not code already loaded in a running Pi process. Older installations may retain an unused `pi/statusline/node_modules/@flurdy/pi-session-mode` link; it is no longer required.
+Restart Pi after first installation; use `/reload` for later changes. `make verify-apply` checks the link, not code already loaded in a running Pi process. Disable any other footer extension first: the last one to call `setFooter` wins.
+
+## Optional tools
+
+Each cell that needs an external tool or package stays hidden when it is missing; nothing else in the footer changes. Lookups are cached, timeout-bounded and never run during rendering.
+
+| Tool | Cell | Without it |
+|---|---|---|
+| `git` | dirty markers, linked-worktree repository, upstream divergence | Hidden; Pi still supplies the branch name. |
+| [`gh`](https://cli.github.com/), signed in | PR number | Hidden. |
+| `kubectl` | Kubernetes context | Hidden. |
+| [Codex CLI](https://github.com/openai/codex), signed in | `GPT` quota and credits | Hidden, and not retried until `/reload`. Other lookup failures show `GPT ?`. |
+| [Claude Code](https://docs.anthropic.com/en/docs/claude-code), signed in | `Claude` usage windows | Hidden, and not retried until `/reload`. Other lookup failures show `Claude ?`. |
+| `secret-api-key` with an `openrouter_management` entry | `OR` credit balance | Hidden; nothing is looked up unless a project or management key is configured. |
+| Beads (`bd`) | open, active and blocked work in table mode | Hidden. |
+| `project-workspace` | workspace-wide divergence and Beads counts | Hidden at a workspace root; nearest-repository counts still apply inside members. |
+| [pi-session-mode](https://github.com/flurdy/pi-session-mode) | session guard | Hidden. |
+| [pi-claude-cli](https://github.com/flurdy/pi-claude-cli) | `Claude turn` | Hidden. |
+
+The statusline reads pi-session-mode's published `session-mode` and `session-mode-leases` statuses and pi-claude-cli's `claude-rate-limit` status through Pi; it imports neither package. Set the matching `PI_STATUSLINE_*=0` option below to skip a lookup you do not want at all.
 
 ## Develop and test
 
-After installing this component's development dependencies, run from the ai-tools root:
+Use the Node version in `.nvmrc`:
 
 ```bash
-npm --prefix pi/statusline test
-npm --prefix pi/statusline run typecheck
-pi -e ./pi/statusline/index.ts
+npm ci
+npm run check
+pi -e ./index.ts
 ```
 
-Avoid loading a second copy of an already installed extension when using `-e`.
+`npm run check` runs the tests, typechecking and an exact package-contents check. After committing, `make verify-git-install` installs `HEAD` as an immutable Git package into a temporary agent directory and checks that its footer renders in an isolated Pi TUI (requires `tmux` and Python 3). Avoid loading a second copy of an already installed extension when using `-e`.
+
+## Related components
+
+- The [Claude Code statusline](https://github.com/flurdy/ai-tools/tree/main/claude/statusline) stays in ai-tools. It shares this footer's visual conventions but no code; change both when a shared convention changes.
+- The ai-tools [quota helpers](https://github.com/flurdy/ai-tools/tree/main/pi/quota) (`codex-quota`, `claude-quota`, `openrouter-quota`) import `codex-quota.ts`, `claude-usage.ts` and `openrouter-credits.ts` from a sibling checkout of this repository. Keep those modules' exports stable, or update the helpers in the same change.
 
 ## Options
 
@@ -182,7 +214,7 @@ The table footer discovers the nearest parent `.beads` workspace. At a validated
 
 The `GPT` cell queries the authenticated Codex CLI's machine-readable `codex app-server` API (`account/rateLimits/read`) whatever provider Pi is using, because skill routing and second opinions use several accounts in one session. It does not scrape the interactive `/status` screen, read Codex credential files, or run a model turn. See [account quota caching](#account-quota-caching) for refresh, failure and staleness behaviour; a weekly window whose reset has passed shows `GPT ?` until the next lookup rather than its old value.
 
-Quota and credits come from the same canonical `rateLimitsByLimitId.codex` snapshot, falling back to `rateLimits` when that bucket is absent. The weekly window is identified by its approximately seven-day duration rather than by assuming it is always primary or secondary. A successful response without a weekly window renders `GPT ?`. An initial lookup failure renders a dim `GPT ?` and no credit balance, including when the Codex CLI is not installed (set `PI_STATUSLINE_CODEX_QUOTA=0` to hide it); a later failure retains the last successful snapshot. The cell is hidden only when disabled or before the first lookup completes.
+Quota and credits come from the same canonical `rateLimitsByLimitId.codex` snapshot, falling back to `rateLimits` when that bucket is absent. The weekly window is identified by its approximately seven-day duration rather than by assuming it is always primary or secondary. A successful response without a weekly window renders `GPT ?`. An initial lookup failure renders a dim `GPT ?` and no credit balance; a later failure retains the last successful snapshot. The cell is hidden when disabled, before the first lookup completes, and when the Codex CLI is not installed, which also stops further lookups until `/reload`.
 
 ### Critical-only credits
 
@@ -196,9 +228,9 @@ This is **ChatGPT/Codex credit capacity, not OpenAI API-platform billing credit 
 
 ## Claude account usage source
 
-The `Claude` cell runs Claude Code's built-in local `/usage` command through the same [collector](claude-usage.ts) as the `claude-quota` helper: `claude -p /usage --no-session-persistence --output-format json`, from the temporary directory so project settings do not apply, with no prompt, model turn or saved session. It parses the `Current session` (`5h`) and `Current week (all models)` (`wk`) lines; per-model weekly lines are not shown. It runs whatever provider Pi is using.
+The `Claude` cell runs Claude Code's built-in local `/usage` command through the same `claude-usage.ts` collector as the ai-tools `claude-quota` helper: `claude -p /usage --no-session-persistence --output-format json`, from the temporary directory so project settings do not apply, with no prompt, model turn or saved session. It parses the `Current session` (`5h`) and `Current week (all models)` (`wk`) lines; per-model weekly lines are not shown. It runs whatever provider Pi is using.
 
-The panel is undocumented text. A window whose usage is unrecognised shows `5h ?` or `wk ?`, never zero; an absent `Current session` row (plans with no 5-hour limit) drops the `5h` part and its tone, leaving `Claude wk …`, while a missing week still shows `wk ?`; a panel with neither shows `Claude ?`, as does an initial lookup failure. The exception is a fresh, successful panel whose only summary line is Claude Code’s known subscription message before the optional usage breakdown: the account cell is hidden by default. This means no quota windows were reported, not that the account is guaranteed unlimited. Set `PI_STATUSLINE_CLAUDE_QUOTA=1` to keep the placeholder. This setting does not control the separate adapter turn cell. A window whose reset has passed shows `?` until the next lookup. Above 100% the gauge stays full and adds `>100%`. A response that is not the local `usage` command, or reports any model turn or cost, is refused and **stops further Claude lookups until `/reload`**, so a changed CLI cannot spend usage every refresh; a missing `claude` CLI also stops them.
+The panel is undocumented text. A window whose usage is unrecognised shows `5h ?` or `wk ?`, never zero; an absent `Current session` row (plans with no 5-hour limit) drops the `5h` part and its tone, leaving `Claude wk …`, while a missing week still shows `wk ?`; a panel with neither shows `Claude ?`, as does an initial lookup failure. The exception is a fresh, successful panel whose only summary line is Claude Code’s known subscription message before the optional usage breakdown: the account cell is hidden by default. This means no quota windows were reported, not that the account is guaranteed unlimited. Set `PI_STATUSLINE_CLAUDE_QUOTA=1` to keep the placeholder. This setting does not control the separate adapter turn cell. A window whose reset has passed shows `?` until the next lookup. Above 100% the gauge stays full and adds `>100%`. A response that is not the local `usage` command, or reports any model turn or cost, is refused and **stops further Claude lookups until `/reload`**, so a changed CLI cannot spend usage every refresh. A missing `claude` CLI also stops them and hides the cell.
 
 The values describe the account Claude Code is signed in to. Their alignment with Pi's Claude provider account is not verified, and API-key, Bedrock/Vertex or OpenRouter Claude usage is never represented. Each lookup starts Claude Code with its user-level settings, so user hooks or update checks that run on every invocation run on every refresh too.
 
