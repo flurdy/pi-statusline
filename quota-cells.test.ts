@@ -12,7 +12,7 @@ const STALE = 15 * 60_000;
 const plain = (_tone: Tone, text: string) => text;
 
 async function claudeFixture(): Promise<ClaudeAccountUsage> {
-	const envelope = JSON.parse(await readFile(new URL("../quota/fixtures/claude-usage-2.1.302.json", import.meta.url), "utf8"));
+	const envelope = JSON.parse(await readFile(new URL("./fixtures/claude-usage-2.1.302.json", import.meta.url), "utf8"));
 	return claudeAccountUsage({ panel: envelope.result, fetchedAtMs: NOW });
 }
 

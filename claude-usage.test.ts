@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { claudeAccountUsage, ClaudeQuotaLookupError, fetchClaudeUsageSnapshot } from "./claude-usage.ts";
 
-const FIXTURE = new URL("../quota/fixtures/claude-usage-2.1.302.json", import.meta.url);
+const FIXTURE = new URL("./fixtures/claude-usage-2.1.302.json", import.meta.url);
 const NOW = Date.UTC(2026, 9, 18, 21, 0, 0);
 
 async function fixturePanel(): Promise<string> {

@@ -2,14 +2,52 @@
   "name": "@flurdy/pi-statusline",
   "version": "0.1.0",
   "private": true,
+  "description": "Responsive Pi footer with model, context, Git, quota, cost and session signals",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flurdy/pi-statusline.git"
+  },
   "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "statusline",
+    "footer"
+  ],
   "engines": {
     "node": ">=22.19"
   },
+  "files": [
+    "README.md",
+    "beads-status.ts",
+    "claude-quota.ts",
+    "claude-usage.ts",
+    "codex-quota.ts",
+    "count-query.ts",
+    "git-divergence.ts",
+    "index.ts",
+    "model-label.ts",
+    "openrouter-advisory.ts",
+    "openrouter-credits.ts",
+    "pi-statusline.ts",
+    "quota-cells.ts",
+    "quota-display.ts",
+    "session-guard.ts",
+    "shared-snapshot.ts",
+    "snapshot-cache.ts"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
   "scripts": {
     "test": "tsx --test *.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "pack:check": "node scripts/check-package.mjs",
+    "check": "npm test && npm run typecheck && npm run pack:check",
+    "verify:git-install": "bash scripts/verify-git-install.sh"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
@@ -17,11 +55,11 @@
     "@earendil-works/pi-tui": "*"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "0.80.6",
-    "@earendil-works/pi-coding-agent": "0.80.6",
-    "@earendil-works/pi-tui": "0.80.6",
-    "@types/node": "^24.0.0",
-    "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
+    "@types/node": "24.12.0",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
   }
 }

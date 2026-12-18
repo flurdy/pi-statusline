@@ -99,7 +99,7 @@ test("aggregates a validated workspace root through project-workspace", async ()
 			["workspace.json", "README.md", "AGENTS.md", "Makefile"].map((name) => writeFile(join(directory, name), "{}\n")),
 		);
 		const command = join(directory, "project-workspace-test");
-		const fixture = fileURLToPath(new URL("../../shared/project-workspace/tests/fixtures/beads-counts-partial.json", import.meta.url));
+		const fixture = fileURLToPath(new URL("./fixtures/beads-counts-partial.json", import.meta.url));
 		await writeFile(
 			command,
 			`#!/usr/bin/env bash

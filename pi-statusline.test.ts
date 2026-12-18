@@ -492,7 +492,7 @@ test("looks up Codex quota for every provider and makes no lookup when disabled"
 async function withFakeClaude(run: (invocations: () => Promise<number>) => Promise<void>, panel?: string): Promise<void> {
 	const directory = await mkdtemp(join(tmpdir(), "pi-footer-claude-"));
 	const log = join(directory, "invocations");
-	const fixture = new URL("../quota/fixtures/claude-usage-2.1.302.json", import.meta.url);
+	const fixture = new URL("./fixtures/claude-usage-2.1.302.json", import.meta.url);
 	const previousPath = process.env.PATH;
 	try {
 		await writeFile(log, "");
