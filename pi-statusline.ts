@@ -271,12 +271,13 @@ export default function piStatusline(pi: ExtensionAPI): void {
 
 	pi.on("before_agent_start", (event, ctx) => {
 		if (!ctx.model) return;
+		const userStart = "prompt" in event ? event : undefined;
 		const warning = openRouterAdvisory.warningForPrompt(
 			ctx.sessionManager.getSessionId(),
 			ctx.model,
 			ctx.getContextUsage()?.tokens ?? null,
-			event.prompt,
-			event.images?.length ?? 0,
+			userStart?.prompt ?? "",
+			userStart?.images?.length ?? 0,
 		);
 		if (warning) ctx.ui.notify(warning, "warning");
 	});

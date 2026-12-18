@@ -82,6 +82,19 @@ test("includes a submitted prompt when it crosses the first-request threshold", 
 	assert.match(notifications[0] ?? "", /500,000 context tokens/);
 });
 
+test("warns at the threshold when a custom message starts the run without a prompt", () => {
+	const notifications: string[] = [];
+	const handlers = registeredHandlers();
+
+	handlers.get("before_agent_start")?.(
+		{ messageType: "custom", message: { role: "custom", customType: "tick", content: "tick" }, systemPrompt: "", systemPromptOptions: {} },
+		context("integration-custom-start", 500_000, notifications),
+	);
+
+	assert.equal(notifications.length, 1);
+	assert.match(notifications[0] ?? "", /500,000 context tokens/);
+});
+
 test("wires continuing turns to threshold crossing without tool-loop spam", () => {
 	const notifications: string[] = [];
 	const handlers = registeredHandlers();
